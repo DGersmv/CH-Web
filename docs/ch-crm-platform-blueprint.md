@@ -73,6 +73,7 @@
 - Поддерживается аутентификация через `IntegrationTokenAuthentication` и DRF tokens.
 - Управление токенами доступно в `/settings/integrations/`.
 - Outbound к умнику: `GET {UMNIK_URL}/crm/lookup` — комнаты и м² по сделке. `UMNIK_URL` — облачный query-умник, не офисный индексатор. Настройки: `UMNIK_URL`, `UMNIK_TOKEN` в `.env`.
+- Перезапуск только контейнера `app`: `POST /settings/restart-crm/` (сессия владельца) зовёт `POST {UMNIK_URL}/crm/ops/restart-app`. Не путать с разделом «Настройки»: у view нет `leadership_required`. Порядок — в `crm-restart.md`.
 
 ### Near-term roadmap
 1. Добавить отдельные inbound endpoints по типам интеграций.
