@@ -48,7 +48,7 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now ch-crm-umnik
 ```
 
-Пользователь `admin` должен быть в группе `docker`, иначе `restart_crm` не выполнит `docker compose restart app`.
+Пользователь `admin` должен быть в группе `docker`, иначе `restart_crm` не выполнит `docker compose restart app`. Кнопка в CRM, запасной SIGTERM и отличие от пересоздания контейнера — в `../docs/crm-restart.md`.
 
 Claude Code на этой машине (правки кода из чата):
 

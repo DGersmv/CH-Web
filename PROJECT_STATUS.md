@@ -190,6 +190,7 @@ docker compose --profile https logs -f caddy app
 | Тесты мессенджера | `rooms/tests.py` |
 | Оболочка PWA | `templates/rooms/app_base.html` |
 | Стили Telegram-like | `static/css/messenger.css` |
+| Перезапуск CRM | `docs/crm-restart.md` | кнопка владельца, `docker compose restart app`, запасной SIGTERM |
 | HTTPS | `caddy/Caddyfile`, `docker-compose.yml` (profile `https`) |
 | STT | `deals/services/transcribe.py`, вызов из `rooms/services.py` |
 | Архитектура CRM | `ARCHITECTURE.md` |
