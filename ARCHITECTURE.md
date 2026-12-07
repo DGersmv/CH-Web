@@ -132,9 +132,9 @@ User (расширение стандартного Django User)
 - **Backend:** Django 5 + Django REST Framework (для API плагина)
 - **DB:** PostgreSQL 16
 - **Frontend:** Django templates + HTMX + Alpine.js для интерактивности на старте. Конфигуратор с живым пересчётом возможно переедет на React (решаем в фазе 5).
-- **Файлы сделок и заказчиков:** объектное хранилище S3 (`ch-crm-files`). Локальный диск CRM — только кэш/временные файлы, не источник правды.
+- **Файлы сделок и заказчиков:** каталог `CRM_FILES_ROOT` (по умолчанию `<корень репозитория>/crm_files`). Это источник правды. Django в S3 не ходит: в `requirements.txt` нет boto3, отдача файла — `FileResponse` с диска, в БД хранится `relative_path`.
 - **Аутентификация:** Django стандартная для людей, DRF token для плагина.
-- **Деплой:** Docker Compose на облачном VPS (app + Postgres + Redis + telegram-бот + nginx + HTTPS). Умный умник — **systemd на хосте**, не контейнер.
+- **Деплой:** Docker Compose на облачном VPS (app/Daphne, Postgres, Redis, telegram-бот). Публичный HTTPS — **Caddy**, профиль compose `https`. Умный умник — **systemd на хосте**, не контейнер.
 
 ### Архив планировок: два умника
 
@@ -147,10 +147,12 @@ PDF архива (`D:\Общая_Рабочая`, сотни ГБ) **не еду
 
 ```
 D:\Общая_Рабочая  →  умник-индексатор (офис)
-                         │  каждые ~5 мин, если индекс изменился
+                         │  каждые 5 мин (SYNC_INTERVAL_SEC): обход PDF, затем снимок
                          ▼
-              S3  ch-crm-umnik-index/   (catalog.db + chroma, сотни МБ)
-                         │
+              S3  {INDEX_S3_BUCKET}/{INDEX_S3_PREFIX}/
+                  manifest.json + latest.tar.gz
+                  (или папка INDEX_SNAPSHOT_DIR — те же два файла)
+                         │  query скачивает, только если generation отличается
                          ▼
               умный умник (VPS)  ←── CRM  GET /crm/lookup
                                      └── CRM  POST /crm/chat
@@ -164,17 +166,19 @@ D:\Общая_Рабочая  →  умник-индексатор (офис)
 - **Владелец системы** — роль `superadmin` **или** Django `is_superuser`. Логин `admin` и роль `admin` владельца не дают. Учётка создаётся командой `ensure_superadmin` (логин по умолчанию `PLATFORM_OWNER_USERNAME=superadmin`). Только владелец правит код CRM через чат, видит кнопку «Перезапустить CRM» и может вызвать `restart_crm` (`docker compose restart app`, не db/redis/умник).
 - Обратный вызов умника в CRM: `/api/umnik/deals/` с тем же `UMNIK_TOKEN` и заголовком `X-Umnik-Actor`. Так меняются статус, наценка, конфигуратор и суммы; запись в журнал изменений идёт от имени актора.
 
-**Снимок индекса** — каталог `umnik/data/pdf_archive/` (`catalog.db` + FTS + `layout_sheets`/`layout_rooms` + `chroma/`). Это не PDF. Публикация: после успешного sync индексатор checkpoint SQLite, пакует каталог, заливает `manifest.json` + `latest.tar.gz` в бакет. Query-умник сравнивает generation и подменяет локальную копию атомарно.
+**Снимок индекса** — каталог `umnik/data/pdf_archive/` (`catalog.db` + FTS + `layout_sheets`/`layout_rooms` + `chroma/`). Это не PDF и не файлы сделок. Публикация — `umnik/index_remote.py` (boto3 есть только в `umnik/requirements.txt`): checkpoint SQLite, упаковка каталога, два объекта `{prefix}/manifest.json` и `{prefix}/latest.tar.gz`. Префикс по умолчанию `umnik-index`. Бакет, endpoint и ключи задаются `INDEX_S3_*`; имени `ch-crm-files` в коде нет. Примеры — `umnik/.env.example` и `umnik/SETUP_QUERY.md` (бакет `ch-crm`, endpoint `https://s3.cloud.ru`). `umnik/SETUP_LAN.md` показывает другой пример (Яндекс, бакет `ch-crm-umnik-index`). Если бакет пустой, те же два файла пишутся в `INDEX_SNAPSHOT_DIR`. На роли `indexer` watcher после обхода вызывает `publish` каждый цикл, даже когда PDF не менялись. Query сравнивает `generation` манифеста с локальным `remote_generation.txt` и при совпадении архив не качает.
 
-**Оригиналы PDF** остаются в офисе. Поиск, карточка сделки и чат работают по извлечённому тексту, эмбеддингам и таблицам. Скачать сам чертёж с VPS нельзя, пока отдельно не решим зеркалировать выбранные PDF в `ch-crm-files`.
+**Оригиналы PDF** остаются в офисе. Поиск, карточка сделки и чат работают по извлечённому тексту, эмбеддингам и таблицам. CRM эти чертежи не копирует.
 
 Режим `UMNIK_ROLE=local` — только разработка: индекс на том же компьютере, без S3, как раньше. В проде не используется.
 
 ### Облачный хостинг (прод)
 
-Один VPS Cloud.ru: **4 vCPU / 16 ГБ RAM / 120 ГБ SSD**. Docker: Django/Daphne, Postgres 16, Redis 7, telegram-бот. Query-умник — процесс на хосте (`systemd`, порт 7861, в группу безопасности не открываем). CRM в контейнере ходит на `http://host.docker.internal:7861`.
+Один VPS Cloud.ru: **4 vCPU / 16 ГБ RAM / 120 ГБ SSD**. Docker Compose: Django/Daphne (контейнер `app`, порт 8000), Postgres 16 (volume `postgres_data`), Redis 7, telegram-бот. Query-умник — процесс на хосте (`systemd`, порт 7861, наружу не публикуется). CRM в контейнере ходит на `http://host.docker.internal:7861`.
 
-Публичный веб CRM — порт **9090** (`http://<public-ip>:9090`). Он уже открыт в группе безопасности `SSH-access_ru.AZ-1`. Пока без своего домена и TLS на 443. Локальная разработка остаётся на `8001`. Кабинет заказчика на том же порте: `/deals/<id>/client-portal/`. Отдельный порт не нужен.
+Публичный сайт — **Caddy** (`caddy/Caddyfile`, сервис в профиле `https`): порты 80, 443/tcp и 443/udp, сертификат Let's Encrypt, gzip, `/static/` с диска `./staticfiles` (кэш 7 дней), остальное — `reverse_proxy app:8000`. Домен берётся из `CRM_DOMAIN`; в `.env.example` и в дефолте Caddyfile это `227info.online` (и `www`). Django TLS не терминирует и сам на HTTPS не редиректит (`SECURE_SSL_REDIRECT = False`). `USE_HTTPS` только включает флаг `Secure` у session- и CSRF-кук; в `.env.example` он `False`.
+
+Прямой HTTP контейнера — `${CRM_HTTP_PORT:-8001}` → 8000. Локально это порт 8001. Комментарий в `.env.example` и `PROJECT_STATUS.md` рядом с доменом ещё держат открытый `http://<public-ip>:9090`. Кабинет заказчика — тот же хост, путь `/deals/<id>/client-portal/`. Журнал DNS и телефона — в `PROJECT_STATUS.md`, здесь его не дублируем.
 
 ### Кабинет заказчика (без почты)
 
@@ -186,15 +190,30 @@ D:\Общая_Рабочая  →  умник-индексатор (офис)
 
 Заказчик открывает ссылку кабинета и вводит ID + пароль. Email в карточке, если заполнен, только справочный (договоры), не логин.
 
-S3 — один бакет **`ch-crm`** (Cloud.ru Object Storage, endpoint `https://s3.cloud.ru`, регион `ru-central-1`):
+### Файлы на диске CRM
 
-| Префикс | Состав |
-|---------|--------|
-| `files/` | файлы заказчиков и сделок: `clients/{id}-{имя}/projects/...` |
-| `umnik-index/` | снимки векторного индекса архива |
-| `backups/` | дампы Postgres |
+Файлы сделок, библиотеки, вложений чата Умника и комнат лежат на диске. Signed URL и выгрузки в объектное хранилище в Django нет. Раскладка — `deals/services/storage_paths.py` и `rooms/services.py`:
 
-Бакет приватный. Access Key ID в формате `<tenant_id>:<key_id>`. Клиенту файлы — signed URL. Версионирование объектов включено.
+```
+CRM_FILES_ROOT/                         # env, иначе <репозиторий>/crm_files
+  clients/{id}-{slug}/projects/{deal_id}-{slug}/
+    incoming/client/{photos,docs,voice}
+    incoming/designer/{plans_pdf,dwg,reference}
+    incoming/sales/{photos,docs}
+    outgoing/client/
+    system/
+    archive/
+    versions/v{n}/{plan,quote}/
+    approvals/{slug}/                   # файл согласования
+    design/{slug}/                      # файл раздела проектирования
+  library/                              # ensure_library_dirs
+  umnik_chat/
+  rooms/{room_id}/
+```
+
+`relative_path` в БД — путь от этого корня, со слэшами `/`. Compose монтирует репозиторий целиком (`.:/app`), отдельного volume под `crm_files` нет: каталог живёт на диске хоста рядом с кодом. Кода, который кладёт дампы Postgres в S3, в репозитории нет; база — volume `postgres_data`.
+
+Вложения личных сообщений (`upload_to='direct_messages/'`) и файлы задач (`upload_to='task_attachments/'`) — это `MEDIA_ROOT` (`<репозиторий>/media/`), не `CRM_FILES_ROOT`. Маршрут `/media/` Django добавляет только при `DEBUG=True`. Caddy отдаёт `/static/`, не `/media/`.
 
 ## 6. Ключевые бизнес-правила (что легко забыть)
 
@@ -215,10 +234,12 @@ S3 — один бакет **`ch-crm`** (Cloud.ru Object Storage, endpoint `http
 
 ## 8. Версия документа
 
-v1.3 — владелец системы (логин `admin` / superuser): правки кода через умника на хосте VPS и кнопка перезапуска только контейнера `app`.
+v1.4 — файлы сделок и заказчиков на диске `CRM_FILES_ROOT`, не в S3. S3 (или `INDEX_SNAPSHOT_DIR`) хранит только снимок индекса умника. Публичный HTTPS — Caddy, профиль `https`. Порт 9090 в примере — прямой HTTP на хосте, не единственный вход.
+
+v1.3 — владелец системы: роль `superadmin` или Django `is_superuser`. Логин `admin` и роль `admin` владельца не дают. Перезапуск из чата — только контейнер `app`.
 
 v1.2 — кабинет заказчика без почты (Роскомнадзор): вход ID + пароль, без OTP.
 
-v1.1 — облачный VPS + S3 для файлов сделок; офисный умник только индексирует архив и публикует векторное хранилище; поиск и чат — у query-умника на сервере.
+v1.1 — облачный VPS; офисный умник только индексирует архив и публикует снимок индекса; поиск и чат — у query-умника на сервере. Утверждение этой версии, что файлы сделок лежат в S3, снято в v1.4.
 
 v1.0 — первая зафиксированная архитектура, сформулирована до начала кодирования.
