@@ -166,6 +166,7 @@ docker compose --profile https logs -f caddy app
 - iPhone кэширует иконку PWA: после смены логотипа ярлык нужно **удалить и добавить снова**.
 - HTTP/3 на iOS капризный: если снова чёрный экран при запуске — закрыть Safari с жеста и открыть с LTE.
 - Клиентские PDF/фото в `crm_files/` на диск сервера кладутся, в git их не тащим.
+- `keep_single_deal` не входит в старт контейнера. В коде нет импорта `Client`, поэтому команда падает с `NameError`, откатывает транзакцию и не удаляет каталоги. Разбор: `docs/keep-single-deal.md`.
 
 ---
 
@@ -195,3 +196,4 @@ docker compose --profile https logs -f caddy app
 | Архитектура CRM | `ARCHITECTURE.md` |
 | Старый бэклог версий | `TODO.md` |
 | Умник | `umnik/` |
+| Зачистка базы до одной сделки | `docs/keep-single-deal.md`, `deals/management/commands/keep_single_deal.py` | ручная команда; сейчас падает до удаления |
