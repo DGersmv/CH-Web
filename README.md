@@ -48,6 +48,10 @@ docker compose exec app python manage.py migrate
 docker compose exec app python manage.py seed_demo_data
 ```
 
+## Оставить одну сделку
+
+`python manage.py keep_single_deal` — ручная зачистка базы и каталогов клиентов. В старте контейнера её нет. Сейчас команда не доходит до удаления: в модуле нет импорта `Client`, транзакция откатывается, файлы не трогаются. Подтверждения и `--dry-run` нет. Если импорт добавят, команда сотрёт остальные сделки, клиентов и пользователей. Перед любым запуском прочитайте [docs/keep-single-deal.md](docs/keep-single-deal.md) и передайте `--deal-code` и `--keep-user` явно.
+
 ## Типовая проверка после деплоя на сервер
 
 ```bash
