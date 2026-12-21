@@ -42,11 +42,13 @@ docker compose exec app python manage.py migrate
 - `python manage.py ensure_superadmin`
 - `python manage.py collectstatic --noinput`
 
-По умолчанию сиды не запускаются автоматически. Для разовой инициализации демо-данных:
+По умолчанию сиды не запускаются автоматически. В `docker-compose.yml` у сервиса `app` задано `DJANGO_SEED_DEMO_DATA: "0"`: это значение перекрывает `.env`. Для разовой инициализации демо-данных:
 
 ```bash
 docker compose exec app python manage.py seed_demo_data
 ```
+
+Что команда создаёт и что перезаписывает при повторном запуске: [`docs/seed-demo-data.md`](docs/seed-demo-data.md). На базе с живыми сделками и ценами каталога её не запускайте.
 
 ## Типовая проверка после деплоя на сервер
 
