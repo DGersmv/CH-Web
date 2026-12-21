@@ -195,3 +195,4 @@ docker compose --profile https logs -f caddy app
 | Архитектура CRM | `ARCHITECTURE.md` |
 | Старый бэклог версий | `TODO.md` |
 | Умник | `umnik/` |
+| Демо-данные | `docs/seed-demo-data.md`, команда `seed_demo_data` |
