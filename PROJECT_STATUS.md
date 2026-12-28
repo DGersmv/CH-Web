@@ -195,3 +195,4 @@ docker compose --profile https logs -f caddy app
 | Архитектура CRM | `ARCHITECTURE.md` |
 | Старый бэклог версий | `TODO.md` |
 | Умник | `umnik/` |
+| Импорт версии из ArchiCAD | `docs/plugin-api-contract.md`, `deals/api_views.py` |

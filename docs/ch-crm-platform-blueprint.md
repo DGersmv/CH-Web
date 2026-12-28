@@ -69,8 +69,8 @@
 ## Integration Surface
 
 ### Current state
-- Endpoint: `POST /api/plugin/project-versions/`
-- Поддерживается аутентификация через `IntegrationTokenAuthentication` и DRF tokens.
+- Endpoint: `POST /api/plugin/project-versions/`. Контракт, проверка полей и побочные эффекты: `docs/plugin-api-contract.md`.
+- Рабочий ключ — `IntegrationToken` (`Authorization: Bearer` или `Token`). Ключ DRF `authtoken` этот endpoint отклоняет: первым стоит `IntegrationTokenAuthentication`.
 - Управление токенами доступно в `/settings/integrations/`.
 - Outbound к умнику: `GET {UMNIK_URL}/crm/lookup` — комнаты и м² по сделке. `UMNIK_URL` — облачный query-умник, не офисный индексатор. Настройки: `UMNIK_URL`, `UMNIK_TOKEN` в `.env`.
 
